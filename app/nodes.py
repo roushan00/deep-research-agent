@@ -5,6 +5,7 @@ LangGraph merges it in via the reducers defined in state.py. Nodes never
 mutate state in place.
 """
 
+import logging
 import os
 
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -13,13 +14,15 @@ from pydantic import BaseModel, Field
 from app.state import Claim, Contradiction, ResearchState
 from app.tools import dedup_results, domain_of, fetch_clean_text, search
 
+logger = logging.getLogger(__name__)
+
 MAX_HOPS = int(os.environ.get("MAX_HOPS", 4))
 DOMAIN_DIVERSITY_MIN = int(os.environ.get("DOMAIN_DIVERSITY_MIN", 2))
 
 llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0)
 
 
-# ---------- structured outputs for the two LLM-judgment steps ----------
+# ---------- structured outputs for the LLM-judgment steps ----------
 
 class PlannerDecision(BaseModel):
     next_query: str = Field(description="The next search query to run, or empty if done")
@@ -31,9 +34,15 @@ class ExtractedClaims(BaseModel):
     claims: list[str] = Field(description="Atomic factual claims found in this source")
 
 
+class ConflictPair(BaseModel):
+    claim_a_index: int = Field(description="Zero-based index of the first conflicting claim")
+    claim_b_index: int = Field(description="Zero-based index of the second conflicting claim")
+    note: str = Field(description="Short description of the conflict")
+
+
 class CoverageCheck(BaseModel):
     sufficient: bool
-    contradiction_notes: list[str] = Field(default_factory=list)
+    conflicts: list[ConflictPair] = Field(default_factory=list)
 
 
 # ---------------------------- nodes -------------------------------------
@@ -41,6 +50,7 @@ class CoverageCheck(BaseModel):
 def planner(state: ResearchState) -> dict:
     """Decide the next search query, or signal that research is complete."""
     if state["hop_count"] >= MAX_HOPS:
+        logger.info("Max hops (%d) reached, stopping research", MAX_HOPS)
         return {"next_query": None, "coverage_sufficient": True}
 
     claims_summary = "\n".join(f"- {c['text']} ({c['source_domain']})" for c in state["claims"])
@@ -52,6 +62,7 @@ def planner(state: ResearchState) -> dict:
         f"{DOMAIN_DIVERSITY_MIN} distinct domains to answer it fully."
     )
     decision = llm.with_structured_output(PlannerDecision).invoke(prompt)
+    logger.info("Planner decision: done=%s, query=%r, reason=%s", decision.done, decision.next_query, decision.reasoning)
 
     return {
         "next_query": None if decision.done else decision.next_query,
@@ -60,86 +71,98 @@ def planner(state: ResearchState) -> dict:
     }
 
 
-def search_fetch(state: ResearchState) -> dict:
-    """Run the planned query, fetch top results, dedup against visited URLs."""
+def search_and_extract(state: ResearchState) -> dict:
+    """Search, fetch pages, and extract claims in a single node.
+
+    Merging search+fetch+extract avoids passing transient fetched page data
+    through the state, which would break checkpoint serialization.
+    """
     query = state["next_query"]
+    logger.info("Hop %d: searching for %r", state["hop_count"] + 1, query)
+
     results = search(query)
     results = dedup_results(results, state["visited_urls"])[:3]
+    logger.info("Got %d results after dedup", len(results))
 
-    fetched = []
-    for r in results:
-        text = fetch_clean_text(r["link"])
-        if text:
-            fetched.append({**r, "text": text[:4000]})  # cap length fed to the LLM
-
-    return {
-        "visited_urls": [r["link"] for r in results],
-        "_fetched": fetched,  # transient, consumed by extract_claims below
-    } | {"hop_count": state["hop_count"] + 1}
-
-
-def extract_claims(state: ResearchState) -> dict:
-    """Pull atomic, source-attached claims out of freshly fetched pages.
-
-    This is the node that prevents citation hallucination: claims are
-    extracted per-source, with the source URL attached at extraction time —
-    never reconstructed later from the model's memory of the conversation.
-    """
-    fetched = state.get("_fetched", [])
     new_claims: list[Claim] = []
+    new_urls: list[str] = []
 
-    for page in fetched:
+    for r in results:
+        new_urls.append(r["link"])
+        text = fetch_clean_text(r["link"])
+        if not text:
+            logger.warning("Failed to fetch %s", r["link"])
+            continue
+
+        text = text[:4000]
         prompt = (
             f"Extract atomic factual claims relevant to: {state['question']}\n\n"
-            f"Source text:\n{page['text']}"
+            f"Source text:\n{text}"
         )
-        result = llm.with_structured_output(ExtractedClaims).invoke(prompt)
-        for text in result.claims:
+        extracted = llm.with_structured_output(ExtractedClaims).invoke(prompt)
+        logger.info("Extracted %d claims from %s", len(extracted.claims), r["link"])
+
+        for claim_text in extracted.claims:
             new_claims.append(
                 Claim(
-                    text=text,
-                    source_url=page["link"],
-                    source_domain=domain_of(page["link"]),
-                    snippet=page["snippet"],
-                    hop=state["hop_count"],
+                    text=claim_text,
+                    source_url=r["link"],
+                    source_domain=domain_of(r["link"]),
+                    snippet=r["snippet"],
+                    hop=state["hop_count"] + 1,
                 )
             )
 
-    return {"claims": new_claims}
+    return {
+        "visited_urls": new_urls,
+        "claims": new_claims,
+        "hop_count": state["hop_count"] + 1,
+    }
 
 
 def check_coverage(state: ResearchState) -> dict:
-    """Check for contradictions between claims and confirm domain diversity.
-    This node's output drives the conditional edge back to `planner` or
-    forward to `generate_report` — see graph.py.
-    """
+    """Check for contradictions between claims and confirm domain diversity."""
     domains = {c["source_domain"] for c in state["claims"]}
+    logger.info("Coverage check: %d claims from %d domains", len(state["claims"]), len(domains))
+
     if len(domains) < DOMAIN_DIVERSITY_MIN and state["hop_count"] < MAX_HOPS:
+        logger.info("Insufficient domain diversity (%d < %d), continuing", len(domains), DOMAIN_DIVERSITY_MIN)
         return {"coverage_sufficient": False}
 
-    claims_text = "\n".join(f"- {c['text']} [{c['source_domain']}]" for c in state["claims"])
+    numbered_claims = "\n".join(
+        f"[{i}] {c['text']} [{c['source_domain']}]" for i, c in enumerate(state["claims"])
+    )
     prompt = (
-        f"Question: {state['question']}\n\nClaims:\n{claims_text}\n\n"
-        "Do any of these claims conflict with each other? List each conflict "
-        "as a short note. If none conflict, return an empty list."
+        f"Question: {state['question']}\n\n"
+        f"Claims (indexed):\n{numbered_claims}\n\n"
+        "Do any of these claims conflict with each other? For each conflict, "
+        "return the zero-based indices of the two conflicting claims and a "
+        "short note. If none conflict, return an empty list."
     )
     result = llm.with_structured_output(CoverageCheck).invoke(prompt)
 
-    new_contradictions: list[Contradiction] = [
-        Contradiction(claim_a=state["claims"][0], claim_b=state["claims"][-1], note=n)
-        for n in result.contradiction_notes
-    ]
+    claims = state["claims"]
+    new_contradictions: list[Contradiction] = []
+    for conflict in result.conflicts:
+        idx_a = conflict.claim_a_index
+        idx_b = conflict.claim_b_index
+        if 0 <= idx_a < len(claims) and 0 <= idx_b < len(claims):
+            new_contradictions.append(
+                Contradiction(claim_a=claims[idx_a], claim_b=claims[idx_b], note=conflict.note)
+            )
+            logger.info("Contradiction found: [%d] vs [%d] — %s", idx_a, idx_b, conflict.note)
 
+    logger.info("Coverage sufficient=%s, contradictions=%d", result.sufficient, len(new_contradictions))
     return {
-        "coverage_sufficient": state["coverage_sufficient"] or result.sufficient,
+        "coverage_sufficient": result.sufficient,
         "contradictions": new_contradictions,
     }
 
 
 def generate_report(state: ResearchState) -> dict:
-    """Write the final report. Only reads from state['claims'] — never
-    free-writes from the model's running memory of the conversation.
-    """
+    """Write the final report using only collected claims."""
+    logger.info("Generating report from %d claims and %d contradictions", len(state["claims"]), len(state["contradictions"]))
+
     claims_text = "\n".join(
         f"- {c['text']} (source: {c['source_url']})" for c in state["claims"]
     )
@@ -154,4 +177,5 @@ def generate_report(state: ResearchState) -> dict:
         "explicitly rather than silently picking one."
     )
     response = llm.invoke(prompt)
+    logger.info("Report generated (%d chars)", len(response.content))
     return {"final_report": response.content}

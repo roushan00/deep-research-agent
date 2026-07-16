@@ -41,3 +41,17 @@ class ResearchState(TypedDict):
 
     # written once at the end
     final_report: str
+
+
+def make_initial_state(question: str) -> ResearchState:
+    return ResearchState(
+        question=question,
+        sub_queries=[],
+        claims=[],
+        visited_urls=[],
+        contradictions=[],
+        hop_count=0,
+        next_query=None,
+        coverage_sufficient=False,
+        final_report="",
+    )

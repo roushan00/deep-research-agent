@@ -7,6 +7,7 @@ mutate state in place.
 
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, Field
@@ -85,30 +86,38 @@ def search_and_extract(state: ResearchState) -> dict:
     logger.info("Got %d results after dedup", len(results))
 
     new_claims: list[Claim] = []
-    new_urls: list[str] = []
+    new_urls: list[str] = [r["link"] for r in results]
 
-    for r in results:
-        new_urls.append(r["link"])
-        text = fetch_clean_text(r["link"])
-        if not text:
-            logger.warning("Failed to fetch %s", r["link"])
-            continue
+    # Fetch pages in parallel
+    fetched: dict[str, dict] = {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        future_to_result = {pool.submit(fetch_clean_text, r["link"]): r for r in results}
+        for future in as_completed(future_to_result):
+            r = future_to_result[future]
+            text = future.result()
+            if text:
+                fetched[r["link"]] = {**r, "text": text[:4000]}
+            else:
+                logger.warning("Failed to fetch %s", r["link"])
 
-        text = text[:4000]
+    logger.info("Fetched %d/%d pages successfully", len(fetched), len(results))
+
+    # Extract claims from each fetched page
+    for link, page in fetched.items():
         prompt = (
             f"Extract atomic factual claims relevant to: {state['question']}\n\n"
-            f"Source text:\n{text}"
+            f"Source text:\n{page['text']}"
         )
         extracted = llm.with_structured_output(ExtractedClaims).invoke(prompt)
-        logger.info("Extracted %d claims from %s", len(extracted.claims), r["link"])
+        logger.info("Extracted %d claims from %s", len(extracted.claims), link)
 
         for claim_text in extracted.claims:
             new_claims.append(
                 Claim(
                     text=claim_text,
-                    source_url=r["link"],
-                    source_domain=domain_of(r["link"]),
-                    snippet=r["snippet"],
+                    source_url=link,
+                    source_domain=domain_of(link),
+                    snippet=page["snippet"],
                     hop=state["hop_count"] + 1,
                 )
             )

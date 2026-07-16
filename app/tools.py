@@ -3,11 +3,14 @@ these are plain functions, not LangChain tool objects, so they're easy to
 unit test in isolation from the graph.
 """
 
+import logging
 import os
 from urllib.parse import urlparse
 
 import httpx
 import trafilatura
+
+logger = logging.getLogger(__name__)
 
 SERPER_URL = "https://google.serper.dev/search"
 
@@ -18,6 +21,7 @@ def domain_of(url: str) -> str:
 
 def search(query: str, num_results: int = 5) -> list[dict]:
     """Serper web search. Returns [{title, link, snippet}, ...]."""
+    logger.info("Searching: %r (num=%d)", query, num_results)
     api_key = os.environ["SERPER_API_KEY"]
     resp = httpx.post(
         SERPER_URL,
@@ -27,11 +31,13 @@ def search(query: str, num_results: int = 5) -> list[dict]:
     )
     resp.raise_for_status()
     data = resp.json()
-    return [
+    results = [
         {"title": r.get("title", ""), "link": r["link"], "snippet": r.get("snippet", "")}
         for r in data.get("organic", [])
         if "link" in r
     ]
+    logger.info("Search returned %d results", len(results))
+    return results
 
 
 def fetch_clean_text(url: str, timeout: float = 10.0) -> str | None:
@@ -46,6 +52,7 @@ def fetch_clean_text(url: str, timeout: float = 10.0) -> str | None:
         text = trafilatura.extract(downloaded, include_comments=False, favor_recall=True)
         return text
     except Exception:
+        logger.warning("Exception fetching %s", url, exc_info=True)
         return None
 
 

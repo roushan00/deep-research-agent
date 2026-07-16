@@ -29,5 +29,127 @@
     "expected_facts": ["surfaces at least two differing figures", "notes the contradiction explicitly", "assesses source reliability"],
     "requires_hops": 3,
     "expects_contradiction": true
+  },
+  {
+    "id": "q6",
+    "question": "What programming language was used to originally write the Linux kernel, and who created that language?",
+    "expected_facts": ["Linux kernel written in C", "C created by Dennis Ritchie"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q7",
+    "question": "Which university did the CEO of OpenAI attend, and what was that university's ranking in 2024?",
+    "expected_facts": ["Sam Altman is CEO of OpenAI", "Sam Altman attended Stanford", "Stanford ranking mentioned"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q8",
+    "question": "What was the population of the country that hosted the 2024 Summer Olympics, and how does it compare to the previous host country?",
+    "expected_facts": ["France hosted 2024 Olympics", "France population", "Japan hosted 2020 Olympics", "comparison between populations"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q9",
+    "question": "Who invented the World Wide Web, and what award did they receive for it?",
+    "expected_facts": ["Tim Berners-Lee invented the World Wide Web", "received knighthood or Turing Award"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q10",
+    "question": "What company created the Transformer architecture used in modern LLMs, and what was their original paper called?",
+    "expected_facts": ["Google", "Attention Is All You Need"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q11",
+    "question": "In what year did the company behind ChatGPT receive its first major investment from Microsoft, and how much was it?",
+    "expected_facts": ["OpenAI created ChatGPT", "Microsoft invested", "investment amount mentioned"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q12",
+    "question": "What is the tallest building in the city where the United Nations headquarters is located, and when was it completed?",
+    "expected_facts": ["UN headquarters in New York", "tallest building identified", "completion year"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q13",
+    "question": "Who is the current president of the country where CERN is headquartered, and when did they take office?",
+    "expected_facts": ["CERN headquartered in Switzerland", "Swiss president identified", "took office date"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q14",
+    "question": "What spacecraft first landed humans on the Moon, and what company built it?",
+    "expected_facts": ["Apollo 11", "lunar module", "Grumman"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q15",
+    "question": "What is the most-spoken language in the country with the largest area in South America, and how many native speakers does it have worldwide?",
+    "expected_facts": ["Brazil is largest country in South America", "Portuguese is most spoken", "number of native speakers"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q16",
+    "question": "Different sources report conflicting numbers for Tesla's total vehicle deliveries in 2023 — what are the different figures reported?",
+    "expected_facts": ["Tesla deliveries", "multiple figures cited", "sources compared"],
+    "requires_hops": 3,
+    "expects_contradiction": true
+  },
+  {
+    "id": "q17",
+    "question": "Who wrote the novel that the highest-grossing animated film of all time is based on, and what year was the novel published?",
+    "expected_facts": ["identifies highest-grossing animated film", "original novel author", "publication year"],
+    "requires_hops": 3
+  },
+  {
+    "id": "q18",
+    "question": "What river flows through the capital of Egypt, and what is the length of that river?",
+    "expected_facts": ["Cairo is capital of Egypt", "Nile flows through Cairo", "Nile length mentioned"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q19",
+    "question": "Which company acquired GitHub, how much did they pay, and who was GitHub's CEO at the time of acquisition?",
+    "expected_facts": ["Microsoft acquired GitHub", "7.5 billion", "CEO identified"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q20",
+    "question": "What element has the highest melting point, and who discovered it?",
+    "expected_facts": ["tungsten or carbon identified", "discoverer mentioned"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q21",
+    "question": "There are conflicting claims about whether Python or JavaScript is the most popular programming language in 2024 — what do different ranking systems say?",
+    "expected_facts": ["TIOBE ranking", "GitHub or Stack Overflow data", "different rankings compared"],
+    "requires_hops": 3,
+    "expects_contradiction": true
+  },
+  {
+    "id": "q22",
+    "question": "What university did the founder of SpaceX attend for his physics degree, and in what city is that university located?",
+    "expected_facts": ["Elon Musk founded SpaceX", "University of Pennsylvania", "Philadelphia"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q23",
+    "question": "What was the GDP of India in 2023, and how did it rank globally compared to Germany and Japan?",
+    "expected_facts": ["India GDP figure", "Germany GDP", "Japan GDP", "ranking comparison"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q24",
+    "question": "Who composed the national anthem of the country that won the most gold medals at the 2024 Olympics?",
+    "expected_facts": ["identifies country with most golds", "national anthem composer identified"],
+    "requires_hops": 3
+  },
+  {
+    "id": "q25",
+    "question": "What algorithm does Bitcoin use for mining, and who published the original Bitcoin whitepaper?",
+    "expected_facts": ["SHA-256", "Satoshi Nakamoto"],
+    "requires_hops": 2
   }
 ]

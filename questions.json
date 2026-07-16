@@ -1,0 +1,33 @@
+[
+  {
+    "id": "q1",
+    "question": "Which of the two founders of the company that acquired DeepMind had a background in neuroscience?",
+    "expected_facts": ["Google acquired DeepMind", "Demis Hassabis has a neuroscience background"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q2",
+    "question": "Was the country with the highest GDP per capita in 2023 also the country with the lowest unemployment rate that year?",
+    "expected_facts": ["identifies top GDP-per-capita country", "compares against its unemployment rate", "states whether they match"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q3",
+    "question": "Did the director of the highest-grossing film of 2023 also direct a film that won Best Picture at the Oscars?",
+    "expected_facts": ["identifies highest-grossing 2023 film and its director", "checks that director's other films against Best Picture winners"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q4",
+    "question": "Is the CEO of the company with the largest market cap as of last quarter the same person who founded it?",
+    "expected_facts": ["identifies largest market cap company", "identifies current CEO", "identifies founder(s)", "states match or mismatch"],
+    "requires_hops": 2
+  },
+  {
+    "id": "q5",
+    "question": "Sources disagree on how many employees a major tech company laid off last year — what's the range, and which source is most authoritative?",
+    "expected_facts": ["surfaces at least two differing figures", "notes the contradiction explicitly", "assesses source reliability"],
+    "requires_hops": 3,
+    "expects_contradiction": true
+  }
+]
